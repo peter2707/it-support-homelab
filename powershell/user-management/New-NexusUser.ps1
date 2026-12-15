@@ -1,49 +1,125 @@
-# Creates a single Nexus lab user. Run with appropriate AD permissions.
+
+# New-NexusUser.ps1
+# Creates a Nexus Technologies employee account.
+# Assigns department, job title, email, OU and security group.
+# Requires ActiveDirectory module and appropriate AD permissions.
+
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = "Stop"
-Import-Module ActiveDirectory
 
-$domain = Get-ADDomain
-$domainDN = $domain.DistinguishedName
-$baseOU = "OU=Users, OU=Nexus, $domainDN"
+try {
+    Import-Module ActiveDirectory -ErrorAction Stop
 
-$departments = @("IT", "HR", "Finance", "Sales", "Operations")
-Write-Host "Departments: $($departments -join ', ')"
+    Write-Host "`n=== Nexus Technologies - Employee Onboarding ===" -ForegroundColor Cyan
 
-$firstName = Read-Host "First name"
-$lastName = Read-Host "Last name"
-$department = Read-Host "Department (IT, HR, Finance, Sales, Operations)"
-$username = Read-Host "Username (example: first.last)"
+    # Retrieve domain information
+    $domain = Get-ADDomain
+    $domainDN = $domain.DistinguishedName
+    $domainDNS = $domain.DNSRoot
 
-if ([string]::IsNullOrWhiteSpace($firstName) -or [string]::IsNullOrWhiteSpace($lastName) -or [string]::IsNullOrWhiteSpace($username)) {
-    throw "First name, last name and username are required."
+    # Available departments
+    $departments = @("IT", "HR", "Finance", "Sales", "Operations")
+
+    Write-Host "`nAvailable departments: $($departments -join ', ')" -ForegroundColor Yellow
+
+    # Collect employee information
+    $firstName = (Read-Host "First name").Trim()
+    $lastName = (Read-Host "Last name").Trim()
+    $department = (Read-Host "Department").Trim()
+    $title = (Read-Host "Job title").Trim()
+    $username = (Read-Host "Username (example: first.last)").Trim().ToLower()
+
+    # Validate required fields
+    if ([string]::IsNullOrWhiteSpace($firstName) -or [string]::IsNullOrWhiteSpace($lastName) -or [string]::IsNullOrWhiteSpace($title) -or [string]::IsNullOrWhiteSpace($username)) {
+        throw "First name, last name, job title and username are required."
+    }
+
+    if ($department -notin $departments) {
+        throw "Invalid department. Choose: $($departments -join ', ')"
+    }
+
+    if ($username -notmatch '^[a-z0-9._-]{1,20}$') {
+        throw "Invalid username. Use 1-20 characters: lowercase letters, numbers, dots, underscores or hyphens."
+    }
+
+    # Generate default company email address
+    $defaultEmail = "$username@nexus.local"
+    $email = (Read-Host "Email address (press Enter for $defaultEmail)").Trim()
+
+    if ([string]::IsNullOrWhiteSpace($email)) {
+        $email = $defaultEmail
+    }
+
+    if ($email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') {
+        throw "Invalid email address: $email"
+    }
+
+    # Check for duplicate username and email
+    if (Get-ADUser -Filter "SamAccountName -eq '$username'" -ErrorAction Stop) {
+        throw "Username '$username' already exists."
+    }
+
+    if (Get-ADUser -Filter "mail -eq '$email'" -ErrorAction Stop) {
+        throw "Email address '$email' is already assigned to another AD user."
+    }
+
+    # Identify target OU and department group
+    $targetOU = "OU=$department,OU=Users,OU=Nexus,$domainDN"
+    $groupName = "GG-$department-Users"
+
+    Get-ADOrganizationalUnit -Identity $targetOU -ErrorAction Stop | Out-Null
+    Get-ADGroup -Identity $groupName -ErrorAction Stop | Out-Null
+
+    # Display onboarding summary
+    $displayName = "$firstName $lastName"
+    $upn = "$username@$domainDNS"
+
+    Write-Host "`n=== Employee Details ===" -ForegroundColor Cyan
+    Write-Host "Name:       $displayName"
+    Write-Host "Username:   $username"
+    Write-Host "Department: $department"
+    Write-Host "Job Title:  $title"
+    Write-Host "Email:      $email"
+    Write-Host "OU:         $targetOU"
+    Write-Host "Group:      $groupName"
+
+    $confirmation = Read-Host "`nType CREATE to create this employee account"
+
+    if ($confirmation -cne "CREATE") {
+        Write-Host "Onboarding cancelled. No changes made." -ForegroundColor Yellow
+        return
+    }
+
+    # Request temporary password securely
+    $password = Read-Host "Enter temporary password" -AsSecureString
+
+    if ($password.Length -eq 0) {
+        throw "Temporary password cannot be empty."
+    }
+
+    # Create employee account
+    New-ADUser -Name $displayName -GivenName $firstName -Surname $lastName -DisplayName $displayName -SamAccountName $username -UserPrincipalName $upn -EmailAddress $email -Department $department -Title $title -Path $targetOU -AccountPassword $password -Enabled $true -ChangePasswordAtLogon $true -ErrorAction Stop
+
+    try {
+        # Assign department security group
+        Add-ADGroupMember -Identity $groupName -Members $username -ErrorAction Stop
+    }
+    catch {
+        # Roll back account creation if group assignment fails
+        Remove-ADUser -Identity $username -Confirm:$false -ErrorAction Stop
+        throw "Group assignment failed. The newly created user account was removed. Details: $($_.Exception.Message)"
+    }
+
+    # Verify account attributes
+    $createdUser = Get-ADUser -Identity $username -Properties Department,Title,Mail,Enabled
+
+    Write-Host "`nEmployee account successfully created!" -ForegroundColor Green
+    $createdUser | Select-Object Name,SamAccountName,Department,Title,Mail,Enabled | Format-List
+    Write-Host "Assigned group: $groupName" -ForegroundColor Green
 }
-
-if ($department -notin $departments) {
-    throw "Department must be one of: $($departments -join ', ')."
+catch {
+    Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
 }
-
-if (Get-ADUser -Filter "SamAccountName -eq '$username'") {
-    throw "A user with username '$username' already exists."
-}
-
-$targetOU = "OU=$department,$baseOU"
-if (-not (Get-ADOrganizationalUnit -Identity $targetOU -ErrorAction SilentlyContinue)) {
-    throw "Target OU does not exist: $targetOU"
-}
-
-$groupName = "GG-$department-Users"
-if (-not (Get-ADGroup -Identity $groupName -ErrorAction SilentlyContinue)) {
-    throw "Expected department group does not exist: $groupName"
-}
-
-$password = Read-Host "Enter temporary password" -AsSecureString
-$displayName = "$firstName $lastName"
-$upn = "$username@$($domain.DNSRoot)"
-
-New-ADUser -Name $displayName -GivenName $firstName -Surname $lastName -DisplayName $displayName -SamAccountName $username -UserPrincipalName $upn -Path $targetOU -AccountPassword $password -Enabled $true -ChangePasswordAtLogon $true
-Add-ADGroupMember -Identity $groupName -Members $username
-
-Write-Host "Created $displayName ($username) in $department and added to $groupName." -ForegroundColor Green

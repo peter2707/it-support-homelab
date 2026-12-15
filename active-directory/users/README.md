@@ -2,32 +2,35 @@
 
 ## Purpose
 
-This page records the fictional employee accounts created for the Nexus Technologies lab. The accounts are used to practise account provisioning, department placement, group membership, password resets and account lifecycle support.
+This page records the fictional employee accounts in the Nexus Technologies lab. The accounts are used to practise onboarding, department placement, group membership, password resets, offboarding and account auditing.
 
-## Implemented sample accounts
+## Current lab accounts
 
-| Display name | Username (sAMAccountName) | UPN | Department OU |
-|---|---|---|---|
-| Alex Morgan | `alex.morgan` | `alex.morgan@ad.nexus.local` | `Users/IT` |
-| Sarah Chen | `sarah.chen` | `sarah.chen@ad.nexus.local` | `Users/HR` |
-| James Wilson | `james.wilson` | `james.wilson@ad.nexus.local` | `Users/Finance` |
-| Emma Davis | `emma.davis` | `emma.davis@ad.nexus.local` | `Users/Sales` |
-| Liam Taylor | `liam.taylor` | `liam.taylor@ad.nexus.local` | `Users/Operations` |
+| Display name | Username | Department | Job title | Account state |
+|---|---|---|---|---|
+| Alex Morgan | `alex.morgan` | IT | IT Support Analyst | Enabled |
+| Daniel Roberts | `daniel.roberts` | IT | Junior IT Support Technician | Enabled |
+| Sarah Chen | `sarah.chen` | HR | HR Coordinator | Enabled |
+| Olivia Parker | `olivia.parker` | HR | HR Assistant | Disabled – offboarding test |
+| James Wilson | `james.wilson` | Finance | Finance Officer | Enabled |
+| Emma Davis | `emma.davis` | Sales | Sales Representative | Enabled |
+| Michael Brown | `michael.brown` | Sales | Sales Associate | Disabled – offboarding test |
+| Liam Taylor | `liam.taylor` | Operations | Operations Coordinator | Enabled |
 
-These are fictional identities created for the lab. Initial passwords were set during provisioning and users were configured to change their password at next logon.
+The user objects are stored in their corresponding department OUs beneath `OU=Users,OU=Nexus`. The enabled users are members of their department security groups. Disabled test accounts remain in AD to demonstrate an offboarding workflow that preserves the account object.
 
-## Admin scripts
+## Useful administration commands
 
 List users in the Nexus Users OU:
 
 ```powershell
-Get-ADUser -Filter * -SearchBase "OU=Users,OU=Nexus,$((Get-ADDomain).DistinguishedName)" -Properties Department | Select-Object Name, SamAccountName, UserPrincipalName, Department, Enabled
+Get-ADUser -Filter * -SearchBase "OU=Users,OU=Nexus,$((Get-ADDomain).DistinguishedName)" -Properties Department,Title,Mail,Enabled | Select-Object Name,SamAccountName,Department,Title,Mail,Enabled
 ```
 
 Find one user:
 
 ```powershell
-Get-ADUser -Identity "alex.morgan" -Properties *
+Get-ADUser -Identity "alex.morgan" -Properties Department,Title,Mail,Enabled
 ```
 
 Reset a user's password interactively:
@@ -52,9 +55,5 @@ Disable-ADAccount -Identity "alex.morgan"
 
 - Verify the employee identity and approval before changing an account.
 - Disable accounts when access should be suspended; do not immediately delete accounts as a routine first step.
-- Use a secure, approved process for temporary passwords.
-- Do not put passwords, recovery keys or personal employee data in Git.
-
-## Evidences
-
-A screenshot of five sample accounts in their department OUs available under `evidence/testing/`
+- Use secure temporary passwords.
+- Do not put passwords or recovery keys on Git.
