@@ -1,32 +1,37 @@
-﻿# Credentials and secrets
+# Windows / editor
+Thumbs.db
+Desktop.ini
+.vscode/
+*.swp
+*.tmp
+
+# Secrets and credentials
 .env
 .env.*
-*.pem
-*.key
 *.pfx
 *.p12
-secrets/
-credentials/
+*.key
+*.pem
+*password*
+*credential*
 
-# Terraform
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-
-# Logs
+# Logs and generated exports
 *.log
+AD-User-Report.csv
+AD-Inactive-Users.csv
 
-# Temporary files
-*.tmp
+# Virtual machines and installation media
+*.vhd
+*.vhdx
+*.avhdx
+*.iso
+*.vmdk
+*.vdi
+*.ova
+*.ovf
+
+# Backups
 *.bak
-*.swp
-
-# OS files
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# IDE
-.vscode/
-.idea/
+*.backup
+*.zip
+*.7z
